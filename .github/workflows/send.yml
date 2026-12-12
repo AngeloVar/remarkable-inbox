@@ -21,13 +21,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-go@v5
-        with:
-          go-version: stable
-          cache: false
-
-      - name: Install rmapi (ddvk fork)
-        run: go install github.com/ddvk/rmapi@latest
+      - name: Install rmapi (ddvk fork, prebuilt release)
+        run: |
+          curl -fsSL https://github.com/ddvk/rmapi/releases/latest/download/rmapi-linux-amd64.tar.gz \
+            | sudo tar xz -C /usr/local/bin rmapi
+          rmapi version || true
 
       - name: Write rmapi token
         env:
@@ -41,7 +39,7 @@ jobs:
 
       - name: Upload new files
         run: |
-          RM="$(go env GOPATH)/bin/rmapi"
+          RM=rmapi
           "$RM" mkdir "$RM_FOLDER" >/dev/null 2>&1 || true
           shopt -s nullglob nocaseglob
           sent=0
