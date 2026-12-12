@@ -5,7 +5,7 @@
 
     <application
         android:label="Send to reMarkable"
-        android:icon="@android:drawable/ic_menu_upload"
+        android:icon="@mipmap/ic_launcher"
         android:allowBackup="false"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.DeviceDefault.DayNight">

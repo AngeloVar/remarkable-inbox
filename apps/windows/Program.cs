@@ -42,6 +42,7 @@ namespace RmInbox
                 using (var setup = new SetupForm(cfg, firstRun: true))
                     if (setup.ShowDialog() != DialogResult.OK) return;
             }
+            else Installer.UpdateInstalledCopy();   // running a newer download: refresh the copy the shortcuts point to
 
             var files = args.Where(File.Exists).ToArray();
             if (files.Length > 0) Application.Run(new QuickSendForm(cfg, files));
@@ -370,6 +371,19 @@ namespace RmInbox
             Shortcut(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "Send to reMarkable.lnk"), target);
         }
 
+        public static void UpdateInstalledCopy()
+        {
+            try
+            {
+                string current = Path.GetFullPath(Assembly.GetExecutingAssembly().Location);
+                string target = InstalledExe;
+                if (File.Exists(target) && !string.Equals(current, Path.GetFullPath(target), StringComparison.OrdinalIgnoreCase)
+                    && File.GetLastWriteTimeUtc(current) > File.GetLastWriteTimeUtc(target))
+                    File.Copy(current, target, true);
+            }
+            catch { }   // e.g. the installed copy is running right now; not worth bothering the user
+        }
+
         static void Shortcut(string lnkPath, string target)
         {
             Type t = Type.GetTypeFromProgID("WScript.Shell");
@@ -417,7 +431,9 @@ namespace RmInbox
         {
             this.cfg = cfg; this.files = files;
             Text = "Send to reMarkable";
-            FormBorderStyle = FormBorderStyle.FixedToolWindow;
+            FormBorderStyle = FormBorderStyle.FixedDialog;
+            MaximizeBox = MinimizeBox = false;
+            try { Icon = Icon.ExtractAssociatedIcon(Assembly.GetExecutingAssembly().Location); } catch { }
             StartPosition = FormStartPosition.Manual;
             AutoScaleMode = AutoScaleMode.Dpi;
             ClientSize = new Size(420, 96);
@@ -594,6 +610,7 @@ namespace RmInbox
             AutoSize = true;
             AutoSizeMode = AutoSizeMode.GrowAndShrink;
             Padding = new Padding(18);
+            try { Icon = Icon.ExtractAssociatedIcon(Assembly.GetExecutingAssembly().Location); } catch { }
 
             var col = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, AutoSize = true, WrapContents = false };
             col.Controls.Add(UI.Text("Send to reMarkable", UI.Title));

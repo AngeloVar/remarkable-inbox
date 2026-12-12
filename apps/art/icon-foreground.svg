@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024"><g transform="translate(512 512) scale(0.80) translate(-512 -497)">
+  <!-- tablet -->
+  <rect x="292" y="268" width="440" height="576" rx="52" fill="#F4F1EA"/>
+  <rect x="292" y="268" width="440" height="576" rx="52" fill="none" stroke="#D9D3C5" stroke-width="6"/>
+  <!-- page lines -->
+  <g fill="#B9B3A6">
+    <rect x="356" y="560" width="312" height="22" rx="11"/>
+    <rect x="356" y="616" width="312" height="22" rx="11"/>
+    <rect x="356" y="672" width="220" height="22" rx="11"/>
+    <rect x="356" y="728" width="268" height="22" rx="11"/>
+  </g>
+  <!-- stylus mark -->
+  <path d="M372 790 q40 -26 80 0 t80 0" fill="none" stroke="#1E2A38" stroke-width="12" stroke-linecap="round"/>
+  <!-- arrow dropping into the tablet, outlined in tile colour so it separates from the edge -->
+  <path d="M482 150 h60 v236 h82 l-112 128 l-112 -128 h82 z" fill="#F28C28" stroke="#1E2A38" stroke-width="22" stroke-linejoin="round" paint-order="stroke"/>
+</g></svg>
