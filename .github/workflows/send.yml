@@ -1,0 +1,65 @@
+name: Send to reMarkable
+
+on:
+  push:
+    paths: ['inbox/**']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: send-to-remarkable
+  cancel-in-progress: false
+
+jobs:
+  upload:
+    runs-on: ubuntu-latest
+    env:
+      RMAPI_CONFIG: ${{ github.workspace }}/../rmapi.conf
+      RM_FOLDER: /Inbox
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache: false
+
+      - name: Install rmapi (ddvk fork)
+        run: go install github.com/ddvk/rmapi@latest
+
+      - name: Write rmapi token
+        env:
+          CONF: ${{ secrets.RMAPI_CONF }}
+        run: |
+          if [ -z "$CONF" ]; then
+            echo "::error::Secret RMAPI_CONF is missing. See README step 2."
+            exit 1
+          fi
+          printf '%s\n' "$CONF" > "$RMAPI_CONFIG"
+
+      - name: Upload new files
+        run: |
+          RM="$(go env GOPATH)/bin/rmapi"
+          "$RM" mkdir "$RM_FOLDER" >/dev/null 2>&1 || true
+          shopt -s nullglob nocaseglob
+          sent=0
+          for f in inbox/*.pdf inbox/*.epub; do
+            echo "Uploading: $f"
+            if "$RM" put "$f" "$RM_FOLDER"; then
+              git rm -q "$f"; sent=$((sent+1))
+            else
+              echo "::warning::Upload failed for $f (already on tablet with same name?)"
+            fi
+          done
+          echo "Sent $sent file(s)."
+
+      - name: Empty the inbox
+        run: |
+          git config user.name "rm-bot"
+          git config user.email "rm-bot@users.noreply.github.com"
+          if ! git diff --cached --quiet; then
+            git commit -m "Sent to reMarkable [skip ci]"
+            git push
+          fi
