@@ -1,0 +1,38 @@
+plugins { id 'com.android.application' }
+
+def buildNo = (System.getenv('GITHUB_RUN_NUMBER') ?: '1').toInteger()
+
+android {
+    namespace 'com.angelovar.rminbox'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'com.angelovar.rminbox'
+        minSdk 29
+        targetSdk 34
+        versionCode buildNo
+        versionName "1.0.${buildNo}"
+    }
+
+    // Personal sideload key, kept in this private repo so updates install over the old version.
+    signingConfigs {
+        release {
+            storeFile file('../release.keystore')
+            storePassword 'rminbox'
+            keyAlias 'rminbox'
+            keyPassword 'rminbox'
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.release
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}

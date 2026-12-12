@@ -1,0 +1,61 @@
+name: Build apps
+
+on:
+  push:
+    paths: ['apps/**', '.github/workflows/build-apps.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+      - name: Build APK
+        working-directory: apps/android
+        run: gradle assembleRelease --no-daemon --stacktrace
+      - run: cp apps/android/app/build/outputs/apk/release/app-release.apk SendToRemarkable.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android
+          path: SendToRemarkable.apk
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build exe
+        run: dotnet build apps/windows/SendToRemarkable.csproj -c Release -o out
+      - run: Copy-Item out/SendToRemarkable.exe SendToRemarkable.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: SendToRemarkable.exe
+
+  release:
+    needs: [android, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Publish "apps-latest" release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release delete apps-latest --yes --cleanup-tag || true
+          gh release create apps-latest dist/SendToRemarkable.apk dist/SendToRemarkable.exe \
+            --target "${{ github.sha }}" \
+            --title "Send to reMarkable apps (build ${{ github.run_number }})" \
+            --notes "Android: download SendToRemarkable.apk on your phone and install it. Windows: download SendToRemarkable.exe and run it once."

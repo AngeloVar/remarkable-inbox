@@ -27,3 +27,21 @@ Keep this repo **private** — the token gives full access to your reMarkable cl
 - **Laptop:** `cp paper.pdf inbox/ && git add inbox && git commit -m paper && git push`
 
 Change the destination folder by editing `RM_FOLDER` in `.github/workflows/send.yml`.
+
+## Apps (one-tap sending)
+
+Built automatically into the **apps-latest** release (Releases on the right of the repo page).
+Both upload straight into `inbox/` with a fine-grained GitHub token that can only touch this repo:
+github.com/settings/personal-access-tokens/new → *Only select repositories* → `remarkable-inbox` →
+*Permissions → Contents → Read and write*.
+
+**Android** (`SendToRemarkable.apk`): install, open once, paste the token.
+Then from any app: **Share → Send to reMarkable**. Works with PDFs, EPUBs and links
+(arXiv abs/pdf links become the PDF, named after the paper title). The app itself also has a file picker and a link box.
+
+**Windows** (`SendToRemarkable.exe`): run once, paste the token, keep the shortcut box ticked.
+Then: **right-click a PDF → Send to → reMarkable**, or drag files onto the desktop icon,
+or open the app to drop files / paste a paper link. Nothing to install; uses .NET Framework 4.8 built into Windows.
+SmartScreen may warn the first time (unsigned app): *More info → Run anyway*.
+
+Source: `apps/android` (Java, no dependencies) and `apps/windows` (C# WinForms).
