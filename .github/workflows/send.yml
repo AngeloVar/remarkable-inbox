@@ -25,7 +25,6 @@ jobs:
         run: |
           curl -fsSL https://github.com/ddvk/rmapi/releases/latest/download/rmapi-linux-amd64.tar.gz \
             | sudo tar xz -C /usr/local/bin rmapi
-          rmapi version || true
 
       - name: Write rmapi token
         env:
