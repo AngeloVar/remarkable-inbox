@@ -34,7 +34,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Build exe
-        run: dotnet build apps/windows/SendToRemarkable.csproj -c Release -o out
+        run: dotnet build apps/windows/SendToRemarkable.csproj -c Release -o out -p:Version=1.0.${{ github.run_number }}
       - run: Copy-Item out/SendToRemarkable.exe SendToRemarkable.exe
       - uses: actions/upload-artifact@v4
         with:

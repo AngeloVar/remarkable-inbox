@@ -36,6 +36,7 @@ namespace RmInbox
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
 
+            Updater.CleanUpOldCopies();
             var cfg = Config.Load();
             if (string.IsNullOrEmpty(cfg.Token))
             {
@@ -156,7 +157,7 @@ namespace RmInbox
             }
         }
 
-        static HttpWebRequest Api(string url, string token)
+        internal static HttpWebRequest Api(string url, string token)
         {
             var req = (HttpWebRequest)WebRequest.Create(url);
             req.UserAgent = UA;
@@ -347,6 +348,106 @@ namespace RmInbox
         }
     }
 
+
+    // =====================================================================================  self-update
+
+    sealed class UpdateInfo { public int Build; public string AssetUrl; }
+
+    /// Checks the repo's "apps-latest" release. If its build number is higher than this exe's,
+    /// downloads the new exe, swaps it in (a running exe can be renamed, not overwritten) and restarts.
+    static class Updater
+    {
+        const string AssetName = "SendToRemarkable.exe";
+
+        public static int CurrentBuild { get { return Assembly.GetExecutingAssembly().GetName().Version.Build; } }
+
+        /// null when up to date, offline, or anything goes wrong. Never throws.
+        public static UpdateInfo Check(Config cfg)
+        {
+            try
+            {
+                var req = Uploader.Api("https://api.github.com/repos/" + cfg.Repo + "/releases/tags/apps-latest", cfg.Token);
+                req.Timeout = 15000;
+                string json;
+                using (var resp = req.GetResponse())
+                using (var rd = new StreamReader(resp.GetResponseStream())) json = rd.ReadToEnd();
+
+                var b = Regex.Match(json, @"build (\d+)\)");
+                var a = Regex.Match(json, "\"url\"\\s*:\\s*\"(https://api\\.github\\.com/repos/[^\"]+/releases/assets/\\d+)\"[^{}]*?\"name\"\\s*:\\s*\"" + Regex.Escape(AssetName) + "\"");
+                if (!b.Success || !a.Success) return null;
+                int build = int.Parse(b.Groups[1].Value);
+                return build > CurrentBuild ? new UpdateInfo { Build = build, AssetUrl = a.Groups[1].Value } : null;
+            }
+            catch { return null; }
+        }
+
+        static byte[] Download(Config cfg, UpdateInfo u)
+        {
+            // The asset URL redirects to a signed storage URL that must be fetched WITHOUT the token.
+            var req = Uploader.Api(u.AssetUrl, cfg.Token);
+            req.Accept = "application/octet-stream";
+            req.AllowAutoRedirect = false;
+            string next;
+            using (var resp = (HttpWebResponse)req.GetResponse())
+            {
+                if ((int)resp.StatusCode / 100 != 3) throw new Exception("Unexpected response " + (int)resp.StatusCode);
+                next = resp.Headers["Location"];
+            }
+            var dl = (HttpWebRequest)WebRequest.Create(next);
+            dl.Timeout = 120000;
+            byte[] data;
+            using (var resp = dl.GetResponse())
+            using (var ms = new MemoryStream())
+            {
+                resp.GetResponseStream().CopyTo(ms);
+                data = ms.ToArray();
+            }
+            if (data.Length < 10000 || data[0] != (byte)'M' || data[1] != (byte)'Z') throw new Exception("Downloaded file isn't a valid app");
+            return data;
+        }
+
+        /// Downloads and installs, then restarts into the new version. Returns an error message, or exits the process.
+        public static async Task<string> InstallAsync(Config cfg, UpdateInfo u, Action<string> progress)
+        {
+            try
+            {
+                progress("Downloading update (build " + u.Build + ")…");
+                byte[] data = await Task.Run(() => Download(cfg, u));
+
+                string me = Path.GetFullPath(Assembly.GetExecutingAssembly().Location);
+                string target = File.Exists(Installer.InstalledExe) ? Path.GetFullPath(Installer.InstalledExe) : me;
+                if (string.Equals(target, me, StringComparison.OrdinalIgnoreCase))
+                {
+                    string old = target + ".old";
+                    if (File.Exists(old)) File.Delete(old);
+                    File.Move(target, old);                 // allowed even while running
+                }
+                File.WriteAllBytes(target, data);
+                System.Diagnostics.Process.Start(target);
+                Environment.Exit(0);
+                return null;
+            }
+            catch (Exception e) { return "Update failed: " + e.Message; }
+        }
+
+        /// Asks first, then installs. Use from a window.
+        public static async Task OfferAsync(IWin32Window owner, Config cfg, UpdateInfo u, Action<string> progress)
+        {
+            var answer = MessageBox.Show(owner,
+                "A new version of Send to reMarkable is available (build " + u.Build + ", you have build " + CurrentBuild + ").\n\nUpdate now? It takes a few seconds.",
+                "Update available", MessageBoxButtons.YesNo, MessageBoxIcon.Information);
+            if (answer != DialogResult.Yes) return;
+            string err = await InstallAsync(cfg, u, progress);
+            if (err != null) MessageBox.Show(owner, err, "Update");
+        }
+
+        public static void CleanUpOldCopies()
+        {
+            foreach (var p in new[] { Assembly.GetExecutingAssembly().Location + ".old", Installer.InstalledExe + ".old" })
+                try { if (File.Exists(p)) File.Delete(p); } catch { }
+        }
+    }
+
     // =====================================================================================  install shortcuts
 
     static class Installer
@@ -426,6 +527,7 @@ namespace RmInbox
         readonly Label status = new Label { AutoSize = false, Dock = DockStyle.Fill, Font = UI.Body, TextAlign = ContentAlignment.MiddleLeft };
         readonly ProgressBar bar = new ProgressBar { Style = ProgressBarStyle.Marquee, Dock = DockStyle.Bottom, Height = 6 };
         readonly Button close = new Button { Text = "Close", Dock = DockStyle.Right, Width = 90, Visible = false };
+        EventHandler closeHandler;
 
         public QuickSendForm(Config cfg, string[] files)
         {
@@ -436,7 +538,7 @@ namespace RmInbox
             try { Icon = Icon.ExtractAssociatedIcon(Assembly.GetExecutingAssembly().Location); } catch { }
             StartPosition = FormStartPosition.Manual;
             AutoScaleMode = AutoScaleMode.Dpi;
-            ClientSize = new Size(420, 96);
+            ClientSize = new Size(440, 110);
             TopMost = true;
             ShowInTaskbar = true;
             Padding = new Padding(14, 10, 14, 10);
@@ -445,7 +547,8 @@ namespace RmInbox
             row.Controls.Add(close);
             Controls.Add(row);
             Controls.Add(bar);
-            close.Click += (s, e) => Close();
+            closeHandler = (s, e) => Close();
+            close.Click += closeHandler;
             var wa = Screen.PrimaryScreen.WorkingArea;
             Load += (s, e) => Location = new Point(wa.Right - Width - 16, wa.Bottom - Height - 16);
             Shown += async (s, e) =>
@@ -456,6 +559,22 @@ namespace RmInbox
                 status.ForeColor = r.Item1 ? UI.Ok : UI.Bad;
                 if (r.Item1)
                 {
+                    var u = await Task.Run(() => Updater.Check(cfg));
+                    if (u != null)
+                    {
+                        status.Text = r.Item2 + "\nUpdate available (build " + u.Build + ").";
+                        close.Text = "Update";
+                        close.Visible = true;
+                        close.Click -= closeHandler;
+                        close.Click += async (a, b) =>
+                        {
+                            close.Enabled = false; bar.Visible = true; status.ForeColor = SystemColors.ControlText;
+                            string err = await Updater.InstallAsync(cfg, u, m => status.Text = m);
+                            bar.Visible = false; status.ForeColor = UI.Bad; status.Text = err;
+                            close.Text = "Close"; close.Enabled = true; close.Click += closeHandler;
+                        };
+                        return;
+                    }
                     var t = new Timer { Interval = 2500 };
                     t.Tick += (a, b) => { t.Stop(); Close(); };
                     t.Start();
@@ -526,6 +645,11 @@ namespace RmInbox
                 using (var f = new SetupForm(cfg, firstRun: false)) f.ShowDialog(this);
             };
             Activated += (s, e) => PrefillFromClipboard();
+            Shown += async (s, e) =>
+            {
+                var u = await Task.Run(() => Updater.Check(cfg));
+                if (u != null) await Updater.OfferAsync(this, cfg, u, m => SetStatus(true, m));
+            };
             status.Text = "Files go to the Inbox folder on your tablet.";
         }
 
@@ -638,9 +762,12 @@ namespace RmInbox
 
             var status = UI.Text("");
             col.Controls.Add(status);
+            var ver = UI.Text("Build " + Updater.CurrentBuild);
+            ver.ForeColor = Color.Gray;
 
             var save = new Button { Text = "Save and test", Font = UI.Body, AutoSize = true, Padding = new Padding(12, 4, 12, 4), Margin = new Padding(0, 8, 0, 0) };
             col.Controls.Add(save);
+            col.Controls.Add(ver);
             AcceptButton = save;
             Controls.Add(col);
 

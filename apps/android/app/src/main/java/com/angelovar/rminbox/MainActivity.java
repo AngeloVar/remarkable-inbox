@@ -4,9 +4,11 @@ import android.app.Activity;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Intent;
+import android.content.pm.PackageInstaller;
 import android.graphics.Typeface;
 import android.net.Uri;
 import android.os.Bundle;
+import android.provider.Settings;
 import android.text.InputType;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -16,6 +18,9 @@ import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import android.widget.Toast;
+
+import java.io.File;
 
 import java.util.ArrayList;
 
@@ -28,6 +33,9 @@ public class MainActivity extends Activity {
     private TextView status;
     private EditText linkBox, tokenBox, repoBox;
     private View sendSection;
+    private Button updateBtn;
+    private Updater.Update pendingUpdate;
+    private boolean checkedThisSession;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -47,6 +55,11 @@ public class MainActivity extends Activity {
         status = new TextView(this);
         status.setPadding(0, dp(4), 0, dp(16));
         col.addView(status);
+
+        updateBtn = new Button(this);
+        updateBtn.setVisibility(View.GONE);
+        updateBtn.setOnClickListener(v -> startUpdate());
+        col.addView(updateBtn);
 
         // ---- send section
         LinearLayout send = new LinearLayout(this);
@@ -129,12 +142,82 @@ public class MainActivity extends Activity {
         sv.addView(col);
         setContentView(sv);
         refresh();
+        handleInstallStatus(getIntent());
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        handleInstallStatus(intent);
     }
 
     @Override
     protected void onResume() {
         super.onResume();
         refresh();
+        if (!checkedThisSession && !Uploader.token(this).isEmpty()) {
+            checkedThisSession = true;
+            new Thread(() -> {
+                Updater.Update u = Updater.check(this);
+                if (u != null) runOnUiThread(() -> {
+                    pendingUpdate = u;
+                    updateBtn.setText("Update available (build " + u.build + "). Tap to install");
+                    updateBtn.setEnabled(true);
+                    updateBtn.setVisibility(View.VISIBLE);
+                });
+            }).start();
+        }
+    }
+
+    // ---------------------------------------------------------------- self-update
+
+    private void startUpdate() {
+        if (pendingUpdate == null) return;
+        if (!getPackageManager().canRequestPackageInstalls()) {
+            Toast.makeText(this, "Allow \"Install unknown apps\" for Send to reMarkable, then come back and tap Update again.",
+                    Toast.LENGTH_LONG).show();
+            startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName())));
+            return;
+        }
+        final Updater.Update u = pendingUpdate;
+        updateBtn.setEnabled(false);
+        updateBtn.setText("Downloading update…");
+        new Thread(() -> {
+            try {
+                File apk = Updater.download(this, u);
+                runOnUiThread(() -> {
+                    try {
+                        Updater.install(this, apk);
+                        updateBtn.setText("Installing…");
+                    } catch (Exception e) {
+                        updateFailed(e.getMessage());
+                    }
+                });
+            } catch (Exception e) {
+                runOnUiThread(() -> updateFailed(e.getMessage()));
+            }
+        }).start();
+    }
+
+    private void handleInstallStatus(Intent intent) {
+        if (intent == null || !Updater.ACTION_INSTALL_STATUS.equals(intent.getAction())) return;
+        int st = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, Integer.MIN_VALUE);
+        if (st == PackageInstaller.STATUS_PENDING_USER_ACTION) {
+            Intent confirm = intent.getParcelableExtra(Intent.EXTRA_INTENT);
+            if (confirm != null) startActivity(confirm);       // Android's "Update this app?" screen
+        } else if (st == PackageInstaller.STATUS_SUCCESS) {
+            updateBtn.setVisibility(View.GONE);
+            Toast.makeText(this, "Updated ✓", Toast.LENGTH_SHORT).show();
+        } else if (st != Integer.MIN_VALUE) {
+            String msg = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE);
+            updateFailed(st == PackageInstaller.STATUS_FAILURE_ABORTED ? "cancelled" : msg);
+        }
+    }
+
+    private void updateFailed(String why) {
+        updateBtn.setEnabled(true);
+        updateBtn.setVisibility(View.VISIBLE);
+        updateBtn.setText("Update failed" + (why != null ? " (" + why + ")" : "") + ". Tap to retry");
     }
 
     @Override
@@ -201,7 +284,7 @@ public class MainActivity extends Activity {
     private void refresh() {
         boolean ready = !Uploader.token(this).isEmpty();
         sendSection.setVisibility(ready ? View.VISIBLE : View.GONE);
-        status.setText(ready ? "Ready. Files go to the Inbox folder on your tablet."
+        status.setText(ready ? "Ready. Files go to the Inbox folder on your tablet.  (build " + Updater.currentBuild(this) + ")"
                              : "Not set up yet. Do the two setup steps below.");
     }
 
