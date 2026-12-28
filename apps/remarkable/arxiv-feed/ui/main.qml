@@ -118,7 +118,7 @@ Rectangle {
     Rectangle {
         id: header
         anchors { left: parent.left; right: parent.right; top: parent.top }
-        height: 260 * root.u
+        height: tabs.y + tabs.height + 24 * root.u
         color: "white"
 
         Text {
@@ -134,23 +134,17 @@ Rectangle {
             Btn { u: root.u; label: root.busy ? "Loading…" : "Refresh"; onTapped: if (!root.busy) root.reload() }
             Btn { u: root.u; label: "Close"; onTapped: root.close() }
         }
-        Flickable {
-            anchors { left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: 40 * root.u; bottomMargin: 20 * root.u }
-            height: 92 * root.u
-            contentWidth: tabs.width
-            clip: true
-            boundsBehavior: Flickable.StopAtBounds
-            Row {
-                id: tabs
-                spacing: 16 * root.u
-                Repeater {
-                    model: root.cfg ? root.cfg.feeds : []
-                    Btn {
-                        u: root.u
-                        label: modelData.name
-                        primary: index === root.feedIndex
-                        onTapped: { root.feedIndex = index; root.selected = null; root.reload() }
-                    }
+        Flow {
+            id: tabs
+            anchors { left: parent.left; right: parent.right; top: appTitle.bottom; leftMargin: 40 * root.u; rightMargin: 40 * root.u; topMargin: 36 * root.u }
+            spacing: 16 * root.u
+            Repeater {
+                model: root.cfg ? root.cfg.feeds : []
+                Btn {
+                    u: root.u
+                    label: modelData.name
+                    primary: index === root.feedIndex
+                    onTapped: { root.feedIndex = index; root.selected = null; root.reload() }
                 }
             }
         }

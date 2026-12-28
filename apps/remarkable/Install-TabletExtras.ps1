@@ -3,6 +3,9 @@
 #   1. arXiv Feed  - AppLoad app: newest papers for your searches, one tap sends the PDF to your Inbox
 #   2. German-English dictionary for KOReader (Wiktionary, falls back to a GPL dictionary)
 # Run from this folder:  powershell -ExecutionPolicy Bypass -File .\Install-TabletExtras.ps1
+# Add -SkipDictionary to update only the arXiv Feed app (e.g. after changing its searches).
+
+param([switch]$SkipDictionary)
 
 $ErrorActionPreference = 'Continue'   # native tools report via exit codes; checked explicitly
 $ProgressPreference = 'SilentlyContinue'
@@ -69,7 +72,9 @@ Ok "installed to $AppDir"
 
 # ------------------------------------------------------------------ 3. KOReader dictionary
 Step 'Installing a German-English dictionary for KOReader'
-if ((Remote "test -d $KoDir/data") -ne 0) {
+if ($SkipDictionary) {
+    Ok 'skipped (-SkipDictionary)'
+} elseif ((Remote "test -d $KoDir/data") -ne 0) {
     Warn 'KOReader not found on the tablet, skipping the dictionary. Install KOReader first, then run this again.'
 } else {
     $dictRoot = Join-Path $Work 'dict'
