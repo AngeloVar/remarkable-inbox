@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <rect width="256" height="256" rx="44" fill="#111"/>
+  <!-- stacked papers -->
+  <rect x="78" y="40" width="120" height="156" rx="10" fill="#9a9a9a"/>
+  <rect x="58" y="58" width="120" height="156" rx="10" fill="#fff"/>
+  <g fill="#111">
+    <rect x="76" y="80" width="84" height="12" rx="6"/>
+    <rect x="76" y="104" width="84" height="8" rx="4"/>
+    <rect x="76" y="122" width="70" height="8" rx="4"/>
+    <rect x="76" y="140" width="84" height="8" rx="4"/>
+  </g>
+  <!-- down arrow badge -->
+  <circle cx="180" cy="184" r="44" fill="#fff" stroke="#111" stroke-width="8"/>
+  <path d="M168 158 h24 v26 h16 l-28 30 l-28 -30 h16 z" fill="#111"/>
+</svg>

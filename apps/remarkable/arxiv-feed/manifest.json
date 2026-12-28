@@ -1,0 +1,8 @@
+{
+    "id": "arxiv-feed",
+    "name": "arXiv Feed",
+    "loadsBackend": false,
+    "entry": "/ui/main.qml",
+    "supportsScaling": true,
+    "canHaveMultipleFrontends": false
+}
