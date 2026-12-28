@@ -52,6 +52,28 @@ jobs:
               echo "::warning::Upload failed for $f (already on tablet with same name?)"
             fi
           done
+
+          # arXiv requests: a tiny file inbox/<anything>.arxiv whose first line is an arXiv ID
+          # (sent by the tablet's arXiv Feed app). Fetch the PDF, name it after the paper, upload it.
+          tmp=$(mktemp -d)
+          for req in inbox/*.arxiv; do
+            id=$(head -n1 "$req" | tr -d ' \r\n')
+            if ! [[ "$id" =~ ^([0-9]{4}\.[0-9]{4,5}|[a-z.-]+/[0-9]{7})(v[0-9]+)?$ ]]; then
+              echo "::warning::Not an arXiv ID in $req: '$id'"; git rm -q "$req"; continue
+            fi
+            title=$(curl -fsSL -A "remarkable-inbox (personal)" "https://export.arxiv.org/api/query?id_list=$id" \
+              | python3 -c 'import sys,re,html; x=sys.stdin.read(); e=x.find("<entry>"); m=re.search(r"<title>(.*?)</title>",x[e:],re.S) if e>=0 else None; t=html.unescape(re.sub(r"\s+"," ",m.group(1))).strip() if m else ""; t=re.sub(r"[\\/:*?\"<>|#%]"," ",t); print(re.sub(r"\s+"," ",t)[:120].strip())' || true)
+            name="${title:-arXiv $id} (arXiv ${id//\//_}).pdf"
+            echo "arXiv $id -> $name"
+            if curl -fsSL -A "remarkable-inbox (personal)" "https://arxiv.org/pdf/$id" -o "$tmp/$name" \
+               && head -c 5 "$tmp/$name" | grep -q '%PDF-' \
+               && "$RM" put "$tmp/$name" "$RM_FOLDER"; then
+              sent=$((sent+1))
+            else
+              echo "::warning::Couldn't send arXiv $id (download failed or already on the tablet)"
+            fi
+            git rm -q "$req"
+          done
           echo "Sent $sent file(s)."
 
       - name: Empty the inbox
